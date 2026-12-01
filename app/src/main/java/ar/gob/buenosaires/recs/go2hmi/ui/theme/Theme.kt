@@ -1,7 +1,9 @@
 package ar.gob.buenosaires.recs.go2hmi.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -37,6 +39,20 @@ val TacticalHmiSemanticColors = HmiSemanticColors(
     disabledContent = TacticalOnSurface.copy(alpha = 0.38f)
 )
 
+val LightHmiSemanticColors = HmiSemanticColors(
+    normal = SemanticNormal,
+    normalContainer = LightSemanticNormalContainer,
+    onNormalContainer = LightSemanticOnNormalContainer,
+    warning = SemanticWarning,
+    warningContainer = LightSemanticWarningContainer,
+    onWarningContainer = LightSemanticOnWarningContainer,
+    critical = LightError,
+    criticalContainer = LightErrorContainer,
+    onCriticalContainer = LightOnErrorContainer,
+    disabledSurface = LightOnSurface.copy(alpha = 0.12f),
+    disabledContent = LightOnSurface.copy(alpha = 0.38f)
+)
+
 val LocalHmiSemanticColors = staticCompositionLocalOf { TacticalHmiSemanticColors }
 
 private val TacticalDarkColorScheme = darkColorScheme(
@@ -65,20 +81,58 @@ private val TacticalDarkColorScheme = darkColorScheme(
     onErrorContainer = TacticalOnErrorContainer
 )
 
+private val TacticalLightColorScheme = lightColorScheme(
+    primary = LightPrimary,
+    onPrimary = LightOnPrimary,
+    primaryContainer = LightPrimaryContainer,
+    onPrimaryContainer = LightOnPrimaryContainer,
+    secondary = LightPrimary,
+    onSecondary = LightOnPrimary,
+    secondaryContainer = LightSecondaryContainer,
+    onSecondaryContainer = LightOnSecondaryContainer,
+    background = LightBackground,
+    onBackground = LightOnSurface,
+    surface = LightSurface,
+    onSurface = LightOnSurface,
+    surfaceVariant = LightSurfaceContainer,
+    onSurfaceVariant = LightOnSurfaceVariant,
+    surfaceContainer = LightSurfaceContainer,
+    surfaceContainerLow = LightSurface,
+    surfaceContainerHigh = LightSurfaceContainerHigh,
+    outline = LightOutline,
+    outlineVariant = LightOutlineVariant,
+    error = LightError,
+    onError = LightOnError,
+    errorContainer = LightErrorContainer,
+    onErrorContainer = LightOnErrorContainer
+)
+
 /**
- * Tema estático Material 3 "Tactical Outdoor Dark M3".
- * dynamicColor está explícitamente deshabilitado (dynamicColor = false)
- * para evitar extracción de colores del wallpaper del teléfono.
+ * Tema Material 3 "Tactical Outdoor M3".
+ * Permite cambiar entre tema claro y oscuro de manera automática.
+ * dynamicColor está deshabilitado por defecto para mantener consistencia de colores tácticos.
  */
 @Composable
 fun Go2HmiTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
     @Suppress("UNUSED_PARAMETER") dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    // Seguridad HMI: jamás usar dynamicDarkColorScheme aunque se invoque con otro valor.
-    CompositionLocalProvider(LocalHmiSemanticColors provides TacticalHmiSemanticColors) {
+    val colorScheme = if (darkTheme) {
+        TacticalDarkColorScheme
+    } else {
+        TacticalLightColorScheme
+    }
+
+    val semanticColors = if (darkTheme) {
+        TacticalHmiSemanticColors
+    } else {
+        LightHmiSemanticColors
+    }
+
+    CompositionLocalProvider(LocalHmiSemanticColors provides semanticColors) {
         MaterialTheme(
-            colorScheme = TacticalDarkColorScheme,
+            colorScheme = colorScheme,
             typography = TacticalTypography,
             content = content
         )

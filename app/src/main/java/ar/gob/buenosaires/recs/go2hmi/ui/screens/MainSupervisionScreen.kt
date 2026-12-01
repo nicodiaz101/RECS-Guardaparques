@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -102,6 +104,8 @@ fun MainSupervisionScreen(
     onTriggerScenario: (SimulationScenario) -> Unit,
     onToggleForcedDisconnection: (Boolean) -> Unit,
     onToggleForceRejectNextCommand: (Boolean) -> Unit,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val semantic = LocalHmiSemanticColors.current
@@ -129,6 +133,12 @@ fun MainSupervisionScreen(
                 }
             },
             actions = {
+                androidx.compose.material3.IconButton(onClick = onToggleTheme) {
+                    Icon(
+                        imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = "Cambiar tema"
+                    )
+                }
                 OperationalStateBadge(
                     state = telemetry.operationalState,
                     isStale = isStale,
@@ -559,7 +569,7 @@ fun MainSupervisionScreen(
                     onClick = { onCommandRequested(RobotCommandType.RETURN_TO_SAFE, null) },
                     enabled = perms.canReturnToSafe,
                     modifier = Modifier
-                        .weight(1.35f)
+                        .weight(1f)
                         .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
@@ -577,7 +587,7 @@ fun MainSupervisionScreen(
                 ) {
                     Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Regreso Seguro (RTH)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Regreso (RTH)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 OutlinedButton(

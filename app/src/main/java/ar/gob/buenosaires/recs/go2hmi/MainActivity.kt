@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -66,9 +67,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            // Prohibición de Dynamic Color (dynamicColor = false estricto para visibilidad táctica)
-            Go2HmiTheme(dynamicColor = false) {
-                RecsGo2HmiApp(viewModel = viewModel)
+            var isDarkThemeManuallySet by rememberSaveable { mutableStateOf<Boolean?>(null) }
+            val systemDarkTheme = isSystemInDarkTheme()
+            val isDarkTheme = isDarkThemeManuallySet ?: systemDarkTheme
+
+            Go2HmiTheme(darkTheme = isDarkTheme, dynamicColor = false) {
+                RecsGo2HmiApp(
+                    viewModel = viewModel,
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = { isDarkThemeManuallySet = !isDarkTheme }
+                )
             }
         }
     }
@@ -81,7 +89,11 @@ class MainActivity : ComponentActivity() {
  * y pasa únicamente datos inmutables y callbacks de eventos hacia las pantallas hijas.
  */
 @Composable
-private fun RecsGo2HmiApp(viewModel: OperatorViewModel) {
+private fun RecsGo2HmiApp(
+    viewModel: OperatorViewModel,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.UNITS) }
 
@@ -124,13 +136,15 @@ private fun RecsGo2HmiApp(viewModel: OperatorViewModel) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
             when (currentDestination) {
                 AppDestination.UNITS -> RobotSelectionScreen(
                     telemetry = uiState.telemetry,
                     isDataStale = uiState.isDataStale,
-                    onOpenConsole = { currentDestination = AppDestination.SUPERVISION }
+                    onOpenConsole = { currentDestination = AppDestination.SUPERVISION },
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = onToggleTheme
                 )
 
                 AppDestination.SUPERVISION -> MainSupervisionScreen(
@@ -142,12 +156,16 @@ private fun RecsGo2HmiApp(viewModel: OperatorViewModel) {
                     onDismissCriticalAlertDialog = viewModel::dismissCriticalAlertDialog,
                     onTriggerScenario = viewModel::triggerScenario,
                     onToggleForcedDisconnection = viewModel::toggleForcedDisconnection,
-                    onToggleForceRejectNextCommand = viewModel::toggleForceRejectNextCommand
+                    onToggleForceRejectNextCommand = viewModel::toggleForceRejectNextCommand,
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = onToggleTheme
                 )
 
                 AppDestination.HISTORY -> HistoryLogScreen(
                     events = uiState.historyEvents,
-                    onClearHistory = viewModel::clearHistory
+                    onClearHistory = viewModel::clearHistory,
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = onToggleTheme
                 )
             }
         }
