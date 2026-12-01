@@ -569,7 +569,7 @@ fun MainSupervisionScreen(
                     onClick = { onCommandRequested(RobotCommandType.RETURN_TO_SAFE, null) },
                     enabled = perms.canReturnToSafe,
                     modifier = Modifier
-                        .weight(1.35f)
+                        .weight(1f)
                         .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
@@ -587,7 +587,7 @@ fun MainSupervisionScreen(
                 ) {
                     Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Regreso Seguro (RTH)", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Regreso (RTH)", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 OutlinedButton(
