@@ -2,6 +2,7 @@ package ar.gob.buenosaires.recs.go2hmi.di
 
 import android.content.Context
 import ar.gob.buenosaires.recs.go2hmi.data.local.room.AppDatabase
+import ar.gob.buenosaires.recs.go2hmi.data.report.AndroidReportFileStorage
 import ar.gob.buenosaires.recs.go2hmi.data.repository.Go2RobotRepositoryImpl
 import ar.gob.buenosaires.recs.go2hmi.data.simulator.Go2SimulationEngine
 import ar.gob.buenosaires.recs.go2hmi.domain.repository.Go2RobotRepository
@@ -32,7 +33,8 @@ class AppContainer(context: Context) {
         Go2RobotRepositoryImpl(
             dataSource = simulationEngine,
             historyDao = database.historyEventDao(),
-            timeProvider = timeProvider
+            timeProvider = timeProvider,
+            reportStorage = AndroidReportFileStorage(context.applicationContext)
         )
     }
 

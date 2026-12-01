@@ -2,6 +2,9 @@ package ar.gob.buenosaires.recs.go2hmi.data.repository
 
 import ar.gob.buenosaires.recs.go2hmi.data.local.room.HistoryEventDao
 import ar.gob.buenosaires.recs.go2hmi.data.local.room.HistoryEventEntity
+import ar.gob.buenosaires.recs.go2hmi.data.report.MissionReportFormatter
+import ar.gob.buenosaires.recs.go2hmi.data.report.MissionReportRecorder
+import ar.gob.buenosaires.recs.go2hmi.data.report.ReportFileStorage
 import ar.gob.buenosaires.recs.go2hmi.data.simulator.RobotTelemetryDataSource
 import ar.gob.buenosaires.recs.go2hmi.data.simulator.SimulationDomainEvent
 import ar.gob.buenosaires.recs.go2hmi.domain.model.AlertCategory
@@ -10,6 +13,7 @@ import ar.gob.buenosaires.recs.go2hmi.domain.model.CommandExecutionState
 import ar.gob.buenosaires.recs.go2hmi.domain.model.CommandStatusReport
 import ar.gob.buenosaires.recs.go2hmi.domain.model.HistoryEventCategory
 import ar.gob.buenosaires.recs.go2hmi.domain.model.HistoryEventItem
+import ar.gob.buenosaires.recs.go2hmi.domain.model.MissionReport
 import ar.gob.buenosaires.recs.go2hmi.domain.model.RecsTrailWaypoints
 import ar.gob.buenosaires.recs.go2hmi.domain.model.RobotCommandType
 import ar.gob.buenosaires.recs.go2hmi.domain.model.SimulationScenario
@@ -43,7 +47,10 @@ class Go2RobotRepositoryImpl(
     private val dataSource: RobotTelemetryDataSource,
     private val historyDao: HistoryEventDao,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val timeProvider: TimeProvider = SystemTimeProvider
+    private val timeProvider: TimeProvider = SystemTimeProvider,
+    /** Destino de los informes de misión; `null` desactiva la generación (ej. en tests). */
+    private val reportStorage: ReportFileStorage? = null,
+    private val reportFormatter: MissionReportFormatter = MissionReportFormatter()
 ) : Go2RobotRepository, RobotSimulationController, Closeable {
 
     private val repoScope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -68,6 +75,51 @@ class Go2RobotRepositoryImpl(
                 persistDomainEvent(event)
             }
         }
+        if (reportStorage != null) {
+            repoScope.launch {
+                val recorder = MissionReportRecorder()
+                dataSource.telemetryFlow.collect { snapshot ->
+                    recorder.onTelemetry(snapshot)?.let { report -> exportMissionReport(report, reportStorage) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Guarda el informe de la misión (.txt legible + .csv por punto) y deja constancia en el
+     * historial con la ubicación de los archivos. Un fallo de escritura no frena la telemetría.
+     */
+    private suspend fun exportMissionReport(report: MissionReport, storage: ReportFileStorage) {
+        val lastPoint = report.readings.lastOrNull()
+        val waypointCode = lastPoint?.waypointCode ?: RecsTrailWaypoints.byIndex(0).code
+        val coords = lastPoint?.let { String.format(Locale.US, "%.4f, %.4f", it.latitude, it.longitude) } ?: ""
+        val baseName = reportFormatter.baseFileName(report)
+
+        val entity = runCatching {
+            val txtPath = storage.save("$baseName.txt", "text/plain", reportFormatter.toText(report))
+            storage.save("$baseName.csv", "text/csv", reportFormatter.toCsv(report))
+            HistoryEventEntity(
+                timestampEpochMs = timeProvider.nowEpochMs(),
+                category = HistoryEventCategory.MISSION.name,
+                severity = AlertSeverity.INFO.name,
+                title = "Informe de misión ${report.missionId} generado",
+                details = "${report.outcome.label} • ${report.readings.size} puntos registrados • " +
+                    "Archivo: $txtPath (+ .csv)",
+                waypointCode = waypointCode,
+                coordinates = coords
+            )
+        }.getOrElse { error ->
+            HistoryEventEntity(
+                timestampEpochMs = timeProvider.nowEpochMs(),
+                category = HistoryEventCategory.MISSION.name,
+                severity = AlertSeverity.WARNING.name,
+                title = "No se pudo guardar el informe de ${report.missionId}",
+                details = error.message ?: error.javaClass.simpleName,
+                waypointCode = waypointCode,
+                coordinates = coords
+            )
+        }
+        historyDao.insertAndPrune(entity)
     }
 
     override suspend fun sendCommand(command: RobotCommandType, alertIdToAck: String?) {
