@@ -34,7 +34,8 @@ class AppContainer(context: Context) {
             dataSource = simulationEngine,
             historyDao = database.historyEventDao(),
             timeProvider = timeProvider,
-            reportStorage = AndroidReportFileStorage(context.applicationContext)
+            reportStorage = AndroidReportFileStorage(context.applicationContext),
+            reportDao = database.missionReportDao()
         )
     }
 

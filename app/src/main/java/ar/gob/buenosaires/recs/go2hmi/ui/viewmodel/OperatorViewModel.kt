@@ -8,6 +8,8 @@ import ar.gob.buenosaires.recs.go2hmi.domain.model.CommandExecutionState
 import ar.gob.buenosaires.recs.go2hmi.domain.model.CommandStatusReport
 import ar.gob.buenosaires.recs.go2hmi.domain.model.ConnectivityStatus
 import ar.gob.buenosaires.recs.go2hmi.domain.model.HistoryEventItem
+import ar.gob.buenosaires.recs.go2hmi.domain.model.MissionReport
+import ar.gob.buenosaires.recs.go2hmi.domain.model.MissionReportSummary
 import ar.gob.buenosaires.recs.go2hmi.domain.model.RobotAlert
 import ar.gob.buenosaires.recs.go2hmi.domain.model.RobotCommandType
 import ar.gob.buenosaires.recs.go2hmi.domain.model.SimulationScenario
@@ -239,6 +241,38 @@ class OperatorViewModel(
         viewModelScope.launch {
             repository.clearHistory()
         }
+    }
+
+    /** Listado de informes de misión guardados (más reciente primero). */
+    val missionReports: StateFlow<List<MissionReportSummary>> = repository.missionReportsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    private val _selectedReport = MutableStateFlow<MissionReport?>(null)
+
+    /** Informe abierto en la pantalla de detalle, o `null` si se muestra el listado. */
+    val selectedReport: StateFlow<MissionReport?> = _selectedReport
+
+    fun openMissionReport(id: Long) {
+        viewModelScope.launch {
+            _selectedReport.value = repository.getMissionReport(id)
+        }
+    }
+
+    /**
+     * Abre el informe más reciente de [missionId] (usado desde el historial).
+     * @param onOpened se invoca solo si el informe existe, para navegar a la pestaña.
+     */
+    fun openMissionReportForMission(missionId: String, onOpened: () -> Unit) {
+        viewModelScope.launch {
+            val id = repository.findMissionReportId(missionId) ?: return@launch
+            val report = repository.getMissionReport(id) ?: return@launch
+            _selectedReport.value = report
+            onOpened()
+        }
+    }
+
+    fun closeMissionReport() {
+        _selectedReport.value = null
     }
 
     private fun executeCommand(command: RobotCommandType, alertIdToAck: String?) {

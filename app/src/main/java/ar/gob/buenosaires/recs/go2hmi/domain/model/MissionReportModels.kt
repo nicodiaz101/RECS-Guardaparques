@@ -51,6 +51,20 @@ data class WaypointReading(
 )
 
 /**
+ * Fila del listado de informes guardados (sin el detalle por punto).
+ */
+data class MissionReportSummary(
+    val id: Long,
+    val missionId: String,
+    val startedAtEpochMs: Long,
+    val finishedAtEpochMs: Long,
+    val outcome: MissionOutcome,
+    val pointsCount: Int,
+    val alertsCount: Int,
+    val fileLocation: String?
+)
+
+/**
  * Informe completo de una misión, generado automáticamente al finalizarla.
  */
 data class MissionReport(

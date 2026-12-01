@@ -2,7 +2,10 @@ package ar.gob.buenosaires.recs.go2hmi.data.repository
 
 import ar.gob.buenosaires.recs.go2hmi.data.local.room.HistoryEventDao
 import ar.gob.buenosaires.recs.go2hmi.data.local.room.HistoryEventEntity
+import ar.gob.buenosaires.recs.go2hmi.data.local.room.MissionReportDao
+import ar.gob.buenosaires.recs.go2hmi.data.local.room.MissionReportEntity
 import ar.gob.buenosaires.recs.go2hmi.data.report.MissionReportFormatter
+import ar.gob.buenosaires.recs.go2hmi.data.report.MissionReportJson
 import ar.gob.buenosaires.recs.go2hmi.data.report.MissionReportRecorder
 import ar.gob.buenosaires.recs.go2hmi.data.report.ReportFileStorage
 import ar.gob.buenosaires.recs.go2hmi.data.simulator.RobotTelemetryDataSource
@@ -14,6 +17,7 @@ import ar.gob.buenosaires.recs.go2hmi.domain.model.CommandStatusReport
 import ar.gob.buenosaires.recs.go2hmi.domain.model.HistoryEventCategory
 import ar.gob.buenosaires.recs.go2hmi.domain.model.HistoryEventItem
 import ar.gob.buenosaires.recs.go2hmi.domain.model.MissionReport
+import ar.gob.buenosaires.recs.go2hmi.domain.model.MissionReportSummary
 import ar.gob.buenosaires.recs.go2hmi.domain.model.RecsTrailWaypoints
 import ar.gob.buenosaires.recs.go2hmi.domain.model.RobotCommandType
 import ar.gob.buenosaires.recs.go2hmi.domain.model.SimulationScenario
@@ -32,6 +36,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -50,6 +55,8 @@ class Go2RobotRepositoryImpl(
     private val timeProvider: TimeProvider = SystemTimeProvider,
     /** Destino de los informes de misión; `null` desactiva la generación (ej. en tests). */
     private val reportStorage: ReportFileStorage? = null,
+    /** Tabla de informes para leerlos desde la app; `null` desactiva el guardado en Room. */
+    private val reportDao: MissionReportDao? = null,
     private val reportFormatter: MissionReportFormatter = MissionReportFormatter()
 ) : Go2RobotRepository, RobotSimulationController, Closeable {
 
@@ -75,46 +82,86 @@ class Go2RobotRepositoryImpl(
                 persistDomainEvent(event)
             }
         }
-        if (reportStorage != null) {
+        if (reportStorage != null || reportDao != null) {
             repoScope.launch {
                 val recorder = MissionReportRecorder()
                 dataSource.telemetryFlow.collect { snapshot ->
-                    recorder.onTelemetry(snapshot)?.let { report -> exportMissionReport(report, reportStorage) }
+                    recorder.onTelemetry(snapshot)?.let { report -> exportMissionReport(report) }
                 }
             }
         }
     }
 
+    override val missionReportsFlow: Flow<List<MissionReportSummary>> =
+        reportDao?.observeSummaries()?.map { rows -> rows.map { it.toDomain() } } ?: flowOf(emptyList())
+
+    override suspend fun getMissionReport(id: Long): MissionReport? {
+        val entity = reportDao?.getById(id) ?: return null
+        return runCatching { MissionReportJson.decode(entity.reportJson) }.getOrNull()
+    }
+
+    override suspend fun findMissionReportId(missionId: String): Long? =
+        reportDao?.findLatestIdForMission(missionId)
+
     /**
-     * Guarda el informe de la misión (.txt legible + .csv por punto) y deja constancia en el
-     * historial con la ubicación de los archivos. Un fallo de escritura no frena la telemetría.
+     * Guarda el informe de la misión en Room (para leerlo desde la app) y como archivos
+     * (.txt legible + .csv por punto), y deja constancia en el historial.
+     * Un fallo de escritura no frena la telemetría.
      */
-    private suspend fun exportMissionReport(report: MissionReport, storage: ReportFileStorage) {
+    private suspend fun exportMissionReport(report: MissionReport) {
         val lastPoint = report.readings.lastOrNull()
         val waypointCode = lastPoint?.waypointCode ?: RecsTrailWaypoints.byIndex(0).code
         val coords = lastPoint?.let { String.format(Locale.US, "%.4f, %.4f", it.latitude, it.longitude) } ?: ""
         val baseName = reportFormatter.baseFileName(report)
 
-        val entity = runCatching {
-            val txtPath = storage.save("$baseName.txt", "text/plain", reportFormatter.toText(report))
-            storage.save("$baseName.csv", "text/csv", reportFormatter.toCsv(report))
+        val fileResult = reportStorage?.let { storage ->
+            runCatching {
+                val txtPath = storage.save("$baseName.txt", "text/plain", reportFormatter.toText(report))
+                storage.save("$baseName.csv", "text/csv", reportFormatter.toCsv(report))
+                txtPath
+            }
+        }
+        val txtPath = fileResult?.getOrNull()
+
+        val savedInApp = reportDao?.let { dao ->
+            runCatching {
+                dao.insert(
+                    MissionReportEntity(
+                        missionId = report.missionId,
+                        startedAtEpochMs = report.startedAtEpochMs,
+                        finishedAtEpochMs = report.finishedAtEpochMs,
+                        outcome = report.outcome.name,
+                        pointsCount = report.readings.size,
+                        alertsCount = report.alerts.size,
+                        fileLocation = txtPath,
+                        reportJson = MissionReportJson.encode(report)
+                    )
+                )
+            }.isSuccess
+        } ?: false
+
+        val fileError = fileResult?.exceptionOrNull()
+        val entity = if (fileError == null || savedInApp) {
+            val where = buildList {
+                if (savedInApp) add("Ver en pestaña Informes")
+                if (txtPath != null) add("Archivo: $txtPath (+ .csv)")
+            }.joinToString(" • ")
             HistoryEventEntity(
                 timestampEpochMs = timeProvider.nowEpochMs(),
                 category = HistoryEventCategory.MISSION.name,
-                severity = AlertSeverity.INFO.name,
+                severity = if (fileError == null) AlertSeverity.INFO.name else AlertSeverity.WARNING.name,
                 title = "Informe de misión ${report.missionId} generado",
-                details = "${report.outcome.label} • ${report.readings.size} puntos registrados • " +
-                    "Archivo: $txtPath (+ .csv)",
+                details = "${report.outcome.label} • ${report.readings.size} puntos registrados • $where",
                 waypointCode = waypointCode,
                 coordinates = coords
             )
-        }.getOrElse { error ->
+        } else {
             HistoryEventEntity(
                 timestampEpochMs = timeProvider.nowEpochMs(),
                 category = HistoryEventCategory.MISSION.name,
                 severity = AlertSeverity.WARNING.name,
                 title = "No se pudo guardar el informe de ${report.missionId}",
-                details = error.message ?: error.javaClass.simpleName,
+                details = fileError.message ?: fileError.javaClass.simpleName,
                 waypointCode = waypointCode,
                 coordinates = coords
             )

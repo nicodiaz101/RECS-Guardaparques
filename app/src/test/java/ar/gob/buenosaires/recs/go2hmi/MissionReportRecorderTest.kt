@@ -1,6 +1,7 @@
 package ar.gob.buenosaires.recs.go2hmi
 
 import ar.gob.buenosaires.recs.go2hmi.data.report.MissionReportFormatter
+import ar.gob.buenosaires.recs.go2hmi.data.report.MissionReportJson
 import ar.gob.buenosaires.recs.go2hmi.data.report.MissionReportRecorder
 import ar.gob.buenosaires.recs.go2hmi.data.simulator.Go2SimulationEngine
 import ar.gob.buenosaires.recs.go2hmi.domain.model.CommandExecutionState
@@ -111,6 +112,20 @@ class MissionReportRecorderTest {
         assertNotNull(report)
         assertEquals(MissionOutcome.CANCELLED, report!!.outcome)
         assertTrue(report.readings.isNotEmpty())
+        engine.close()
+    }
+
+    @Test
+    fun reportSurvivesJsonRoundTripForInAppViewer() = runTest {
+        val engine = newEngine()
+        val recorder = MissionReportRecorder()
+        engine.processCommand(RobotCommandType.START_MISSION)
+        recorder.onTelemetry(engine.telemetryFlow.value)
+        val report = runUntilReport(engine, recorder)
+
+        val decoded = MissionReportJson.decode(MissionReportJson.encode(report))
+
+        assertEquals(report, decoded)
         engine.close()
     }
 
