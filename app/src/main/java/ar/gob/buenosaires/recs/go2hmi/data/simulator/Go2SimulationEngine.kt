@@ -234,14 +234,33 @@ class Go2SimulationEngine(
                     }
                 }
 
-                RobotOperationalState.RETURNING_SAFE -> {
-                    val nextProgress = (updated.missionProgressPercent - 8).coerceAtLeast(0)
+                RobotOperationalState.RETURNING_SAFE,
+                RobotOperationalState.RETURNING_SAFE_FORWARD -> {
+                    // Decide if we should advance to 100% or retreat to 0% based on the current progress
+                    
+                    val isMovingForward = if (updated.operationalState == RobotOperationalState.RETURNING_SAFE) {
+                        // RTH: Ruta más corta
+                        val distanceToZero = updated.missionProgressPercent
+                        val distanceToHundred = 100 - updated.missionProgressPercent
+                        distanceToHundred < distanceToZero
+                    } else {
+                        // VOLVER POR ZONA SEGURA: Retorna por el camino ya recorrido (hacia atrás, 0%)
+                        false
+                    }
+                    
+                    val nextProgress = if (isMovingForward) {
+                        (updated.missionProgressPercent + 8).coerceAtMost(100)
+                    } else {
+                        (updated.missionProgressPercent - 8).coerceAtLeast(0)
+                    }
+                    
                     val nextBattery = if (tickCounter % 6 == 0) {
                         (updated.batteryPercent - 1).coerceAtLeast(RobotSafetyPolicy.CRITICAL_BATTERY_STOP_PERCENT)
                     } else {
                         updated.batteryPercent
                     }
-                    if (nextProgress == 0) {
+                    
+                    if (nextProgress == 0 || nextProgress == 100) {
                         val wp0 = RecsTrailWaypoints.byIndex(0)
                         stateBeforePause = RobotOperationalState.PATROLLING
                         _isPausedFromRthFlow.value = false
@@ -253,7 +272,7 @@ class Go2SimulationEngine(
                             operationalState = RobotOperationalState.IDLE,
                             currentWaypointIndex = 0,
                             currentWaypointName = wp0.name,
-                            missionProgressPercent = 0,
+                            missionProgressPercent = 0, // Reset to 0 when completed
                             latitude = wp0.latitude,
                             longitude = wp0.longitude,
                             linearSpeedMps = 0.0f,
@@ -283,7 +302,7 @@ class Go2SimulationEngine(
                             latitude = pos.latitude,
                             longitude = pos.longitude,
                             linearSpeedMps = 1.8f,
-                            headingDeg = (pos.headingDeg + 180) % 360,
+                            headingDeg = if (isMovingForward) pos.headingDeg else (pos.headingDeg + 180) % 360,
                             posture = "Retorno rápido RTH hacia WP0",
                             lastUpdatedEpochMs = nowEpochMs
                         )
@@ -390,7 +409,7 @@ class Go2SimulationEngine(
             }
 
             val currentWp = RecsTrailWaypoints.byIndex(s.currentWaypointIndex)
-            val isResumingRth = stateBeforePause == RobotOperationalState.RETURNING_SAFE
+            val isResumingRth = stateBeforePause == RobotOperationalState.RETURNING_SAFE || stateBeforePause == RobotOperationalState.RETURNING_SAFE_FORWARD
             val validation = RobotSafetyPolicy.validateCommand(
                 command = cmd,
                 state = s,
@@ -452,7 +471,7 @@ class Go2SimulationEngine(
 
                 RobotCommandType.PAUSE_MISSION -> {
                     stateBeforePause = s.operationalState
-                    _isPausedFromRthFlow.value = (stateBeforePause == RobotOperationalState.RETURNING_SAFE)
+                    _isPausedFromRthFlow.value = (stateBeforePause == RobotOperationalState.RETURNING_SAFE || stateBeforePause == RobotOperationalState.RETURNING_SAFE_FORWARD)
                     publishTelemetry(
                         s.copy(
                             operationalState = RobotOperationalState.PAUSED,
@@ -476,14 +495,15 @@ class Go2SimulationEngine(
 
                 RobotCommandType.RESUME_MISSION -> {
                     val resumeToRth = s.operationalState == RobotOperationalState.PAUSED &&
-                        stateBeforePause == RobotOperationalState.RETURNING_SAFE
+                        (stateBeforePause == RobotOperationalState.RETURNING_SAFE || stateBeforePause == RobotOperationalState.RETURNING_SAFE_FORWARD)
+                    val stateToResume = stateBeforePause
                     stateBeforePause = RobotOperationalState.PATROLLING
                     _isPausedFromRthFlow.value = false
 
                     if (resumeToRth) {
                         publishTelemetry(
                             s.copy(
-                                operationalState = RobotOperationalState.RETURNING_SAFE,
+                                operationalState = stateToResume, // Resume either RETURNING_SAFE or RETURNING_SAFE_FORWARD
                                 linearSpeedMps = 1.8f,
                                 posture = "Evacuación RTH reanudada hacia WP0 Acceso Brasil",
                                 lastUpdatedEpochMs = respNow,
@@ -550,7 +570,8 @@ class Go2SimulationEngine(
                     )
                 }
 
-                RobotCommandType.RETURN_TO_SAFE -> {
+                RobotCommandType.RETURN_TO_SAFE,
+                RobotCommandType.RETURN_TO_SAFE_FORWARD -> {
                     stateBeforePause = RobotOperationalState.PATROLLING
                     _isPausedFromRthFlow.value = false
                     val fallbackProgress = ((s.currentWaypointIndex * 100) / RecsTrailWaypoints.sectorSurWaypoints.size)
@@ -558,7 +579,7 @@ class Go2SimulationEngine(
                     val safeProgress = if (s.missionProgressPercent > 0) s.missionProgressPercent else fallbackProgress
                     publishTelemetry(
                         s.copy(
-                            operationalState = RobotOperationalState.RETURNING_SAFE,
+                            operationalState = if (cmd == RobotCommandType.RETURN_TO_SAFE_FORWARD) RobotOperationalState.RETURNING_SAFE_FORWARD else RobotOperationalState.RETURNING_SAFE,
                             missionProgressPercent = safeProgress,
                             linearSpeedMps = 1.8f,
                             posture = "Evacuación RTH hacia WP0 Acceso Brasil",

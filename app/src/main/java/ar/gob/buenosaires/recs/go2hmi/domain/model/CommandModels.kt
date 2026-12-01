@@ -10,6 +10,7 @@ enum class RobotCommandType(val label: String) {
     RESUME_MISSION("Reanudar Misión"),
     CANCEL_MISSION("Cancelar Misión"),
     RETURN_TO_SAFE("Regreso a Punto Seguro (RTH)"),
+    RETURN_TO_SAFE_FORWARD("Volver por Zona Segura"),
     OPERATIONAL_STOP("Detención Operativa"),
     ACK_ALERT("Reconocer Alerta (ACK)")
 }

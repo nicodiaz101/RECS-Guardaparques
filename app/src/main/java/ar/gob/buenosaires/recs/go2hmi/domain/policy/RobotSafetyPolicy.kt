@@ -120,7 +120,8 @@ object RobotSafetyPolicy {
         // o ya ejecutando el retorno hacia WP0.
         val canRth = !isCommandPending &&
             !atBase &&
-            state != RobotOperationalState.RETURNING_SAFE
+            state != RobotOperationalState.RETURNING_SAFE &&
+            state != RobotOperationalState.RETURNING_SAFE_FORWARD
 
         val canStop = !isCommandPending && state != RobotOperationalState.STOPPED
         val canAck = !isCommandPending && hasUnackedAlert
@@ -186,7 +187,8 @@ object RobotSafetyPolicy {
 
             RobotCommandType.PAUSE_MISSION -> when (state.operationalState) {
                 RobotOperationalState.PATROLLING,
-                RobotOperationalState.RETURNING_SAFE -> CommandValidationResult.Allowed
+                RobotOperationalState.RETURNING_SAFE,
+                RobotOperationalState.RETURNING_SAFE_FORWARD -> CommandValidationResult.Allowed
                 else -> CommandValidationResult.Rejected(
                     "❌ RECHAZADA: Solo se puede pausar durante patrullaje o retorno."
                 )
@@ -224,11 +226,13 @@ object RobotSafetyPolicy {
                 else -> CommandValidationResult.Allowed
             }
 
-            RobotCommandType.RETURN_TO_SAFE -> when {
+            RobotCommandType.RETURN_TO_SAFE,
+        RobotCommandType.RETURN_TO_SAFE_FORWARD -> when {
                 isAtSafeBase(state) -> CommandValidationResult.Rejected(
                     "❌ RECHAZADA: El Go2 ya se encuentra en WP0 Punto Seguro."
                 )
-                state.operationalState == RobotOperationalState.RETURNING_SAFE -> CommandValidationResult.Rejected(
+                state.operationalState == RobotOperationalState.RETURNING_SAFE || 
+                state.operationalState == RobotOperationalState.RETURNING_SAFE_FORWARD -> CommandValidationResult.Rejected(
                     "❌ RECHAZADA: El Go2 ya se encuentra ejecutando Regreso a Punto Seguro (RTH)."
                 )
                 else -> CommandValidationResult.Allowed

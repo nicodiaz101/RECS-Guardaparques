@@ -25,8 +25,10 @@ enum class RobotOperationalState {
     PAUSED,
     /** Freno autónomo por detección de obstáculo LiDAR 4D o foco ígneo (exige ACK/decisión). */
     ALERT_HOLD,
-    /** Evacuación autónoma en reversa/retorno hacia WP0 Base Acceso Brasil (RTH). */
+    /** Evacuación autónoma hacia WP0 Base Acceso Brasil (RTH) por el camino corto/reversa. */
     RETURNING_SAFE,
+    /** Evacuación autónoma hacia WP0 Base Acceso Brasil (RTH) continuando el circuito hacia adelante. */
+    RETURNING_SAFE_FORWARD,
     /** Detención operativa por software solicitada desde la app (no reemplaza E-Stop físico). */
     STOPPED
 }

@@ -609,6 +609,31 @@ fun MainSupervisionScreen(
                     Text("ACK Alerta", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            
+            FilledTonalButton(
+                onClick = { onCommandRequested(RobotCommandType.RETURN_TO_SAFE_FORWARD, null) },
+                enabled = perms.canReturnToSafe,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = if (perms.highlightRth) semantic.warningContainer else MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = if (perms.highlightRth) semantic.onWarningContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                    disabledContainerColor = semantic.disabledSurface,
+                    disabledContentColor = semantic.disabledContent
+                ),
+                border = if (perms.canReturnToSafe) {
+                    BorderStroke(
+                        width = if (perms.highlightRth) 2.dp else 1.dp,
+                        color = if (perms.highlightRth) semantic.warning else MaterialTheme.colorScheme.primary
+                    )
+                } else null
+            ) {
+                Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Volver por zona segura", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
 
             // Detención Operativa (Ancho completo, Color error + Advertencia reglamentaria obligatoria)
             Button(
