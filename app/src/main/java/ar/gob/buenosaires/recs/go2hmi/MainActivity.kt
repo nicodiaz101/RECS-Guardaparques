@@ -136,7 +136,7 @@ private fun RecsGo2HmiApp(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
             when (currentDestination) {
                 AppDestination.UNITS -> RobotSelectionScreen(
