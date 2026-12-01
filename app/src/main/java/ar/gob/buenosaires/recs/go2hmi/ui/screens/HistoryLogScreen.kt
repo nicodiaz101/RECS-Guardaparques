@@ -21,6 +21,8 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -73,6 +75,8 @@ private enum class HistoryFilter(val label: String) {
 fun HistoryLogScreen(
     events: List<HistoryEventItem>,
     onClearHistory: () -> Unit,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedFilter by remember { mutableStateOf(HistoryFilter.ALL) }
@@ -104,6 +108,12 @@ fun HistoryLogScreen(
                 }
             },
             actions = {
+                IconButton(onClick = onToggleTheme) {
+                    Icon(
+                        imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = "Cambiar tema"
+                    )
+                }
                 IconButton(
                     onClick = { showClearDialog = true },
                     enabled = events.isNotEmpty()

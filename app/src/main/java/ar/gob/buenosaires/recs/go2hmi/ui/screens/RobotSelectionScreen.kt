@@ -22,6 +22,8 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -59,6 +61,8 @@ fun RobotSelectionScreen(
     telemetry: TelemetrySnapshot,
     isDataStale: Boolean = false,
     onOpenConsole: () -> Unit,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val semantic = LocalHmiSemanticColors.current
@@ -76,6 +80,14 @@ fun RobotSelectionScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            },
+            actions = {
+                androidx.compose.material3.IconButton(onClick = onToggleTheme) {
+                    Icon(
+                        imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = "Cambiar tema"
+                    )
+                }
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
