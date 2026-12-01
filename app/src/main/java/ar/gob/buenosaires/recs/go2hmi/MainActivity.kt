@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.SmartToy
 import androidx.compose.material3.Icon
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ar.gob.buenosaires.recs.go2hmi.ui.screens.HistoryLogScreen
 import ar.gob.buenosaires.recs.go2hmi.ui.screens.MainSupervisionScreen
+import ar.gob.buenosaires.recs.go2hmi.ui.screens.MissionReportsScreen
 import ar.gob.buenosaires.recs.go2hmi.ui.screens.RobotSelectionScreen
 import ar.gob.buenosaires.recs.go2hmi.ui.theme.Go2HmiTheme
 import ar.gob.buenosaires.recs.go2hmi.ui.viewmodel.OperatorViewModel
@@ -43,6 +45,7 @@ private enum class AppDestination(
 ) {
     UNITS("Unidades", Icons.Rounded.SmartToy),
     SUPERVISION("Supervisión HMI", Icons.Rounded.Dashboard),
+    REPORTS("Informes", Icons.Rounded.Description),
     HISTORY("Historial Local", Icons.Rounded.History)
 }
 
@@ -95,6 +98,8 @@ private fun RecsGo2HmiApp(
     onToggleTheme: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val missionReports by viewModel.missionReports.collectAsStateWithLifecycle()
+    val selectedReport by viewModel.selectedReport.collectAsStateWithLifecycle()
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.UNITS) }
 
     Scaffold(
@@ -161,11 +166,25 @@ private fun RecsGo2HmiApp(
                     onToggleTheme = onToggleTheme
                 )
 
+                AppDestination.REPORTS -> MissionReportsScreen(
+                    reports = missionReports,
+                    selectedReport = selectedReport,
+                    onOpenReport = viewModel::openMissionReport,
+                    onCloseReport = viewModel::closeMissionReport,
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = onToggleTheme
+                )
+
                 AppDestination.HISTORY -> HistoryLogScreen(
                     events = uiState.historyEvents,
                     onClearHistory = viewModel::clearHistory,
                     isDarkTheme = isDarkTheme,
-                    onToggleTheme = onToggleTheme
+                    onToggleTheme = onToggleTheme,
+                    onOpenMissionReport = { missionId ->
+                        viewModel.openMissionReportForMission(missionId) {
+                            currentDestination = AppDestination.REPORTS
+                        }
+                    }
                 )
             }
         }
