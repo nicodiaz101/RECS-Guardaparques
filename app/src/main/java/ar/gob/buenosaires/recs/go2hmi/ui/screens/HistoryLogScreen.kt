@@ -1,6 +1,7 @@
 package ar.gob.buenosaires.recs.go2hmi.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -77,7 +78,9 @@ fun HistoryLogScreen(
     onClearHistory: () -> Unit,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Abre el informe de la misión indicada al tocar un evento "Informe de misión … generado". */
+    onOpenMissionReport: ((missionId: String) -> Unit)? = null
 ) {
     var selectedFilter by remember { mutableStateOf(HistoryFilter.ALL) }
     var showClearDialog by remember { mutableStateOf(false) }
@@ -190,7 +193,13 @@ fun HistoryLogScreen(
                     items = filteredEvents,
                     key = { it.id }
                 ) { item ->
-                    HistoryEventCard(item = item)
+                    val reportMissionId = REPORT_TITLE_REGEX.matchEntire(item.title)?.groupValues?.get(1)
+                    HistoryEventCard(
+                        item = item,
+                        onClick = if (reportMissionId != null && onOpenMissionReport != null) {
+                            { onOpenMissionReport(reportMissionId) }
+                        } else null
+                    )
                 }
             }
         }
@@ -229,8 +238,11 @@ fun HistoryLogScreen(
     }
 }
 
+/** Título que el repositorio usa al generar un informe: "Informe de misión MIS-#043 generado". */
+private val REPORT_TITLE_REGEX = Regex("Informe de misión (\\S+) generado")
+
 @Composable
-private fun HistoryEventCard(item: HistoryEventItem) {
+private fun HistoryEventCard(item: HistoryEventItem, onClick: (() -> Unit)? = null) {
     val semantic = LocalHmiSemanticColors.current
     val timeFormatter = remember { SimpleDateFormat("dd/MM HH:mm:ss", Locale.getDefault()) }
 
@@ -246,7 +258,9 @@ private fun HistoryEventCard(item: HistoryEventItem) {
     }
 
     ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer
@@ -318,6 +332,14 @@ private fun HistoryEventCard(item: HistoryEventItem) {
                     style = TelemetryTextStyles.labelMono,
                     color = MaterialTheme.colorScheme.primary
                 )
+
+                if (onClick != null) {
+                    Text(
+                        text = "Tocar para ver el informe →",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }

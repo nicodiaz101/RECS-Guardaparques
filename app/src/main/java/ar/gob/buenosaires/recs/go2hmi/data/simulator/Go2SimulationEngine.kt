@@ -216,6 +216,17 @@ class Go2SimulationEngine(
                     } else {
                         val pos = interpolateCircuitPosition(nextProgress)
                         val wp = RecsTrailWaypoints.byIndex(pos.waypointIndex)
+                        // Lecturas ambientales propias de cada punto (salvo que haya un foco ígneo
+                        // activo, en cuyo caso se conservan los valores del incidente).
+                        if (!RobotSafetyPolicy.hasThermalHazard(updated)) {
+                            val env = environmentAt(wp.index)
+                            val jitter = (tickCounter % 3) - 1
+                            updated = updated.copy(
+                                maxThermalTempC = ((env.tempC + jitter * 0.2f) * 10f).roundToInt() / 10f,
+                                smokePpm = env.smokePpm + jitter.coerceAtLeast(0),
+                                humidityPercent = env.humidityPercent
+                            )
+                        }
                         updated = updated.copy(
                             connectivityStatus = ConnectivityStatus.ONLINE,
                             rssiDbm = -64 - (tickCounter % 6),
@@ -1000,6 +1011,21 @@ class Go2SimulationEngine(
     }
 
     companion object {
+        /** Condiciones ambientales típicas medidas en cada waypoint durante una patrulla normal. */
+        private data class WaypointEnvironment(val tempC: Float, val smokePpm: Int, val humidityPercent: Int)
+
+        private val WAYPOINT_ENVIRONMENT = listOf(
+            WaypointEnvironment(24.2f, 12, 38), // WP0 Base Acceso Brasil
+            WaypointEnvironment(23.5f, 10, 46), // WP1 Sendero de los Sauces (sombra, más húmedo)
+            WaypointEnvironment(25.3f, 13, 35), // WP2 Mirador Norte (expuesto al sol)
+            WaypointEnvironment(27.6f, 19, 30), // WP3 Cortafuegos Este (cortaderas secas)
+            WaypointEnvironment(22.8f, 9, 54),  // WP4 Camino Costero (brisa del río)
+            WaypointEnvironment(24.7f, 14, 40)  // WP5 Sendero Retorno Sur
+        )
+
+        private fun environmentAt(waypointIndex: Int): WaypointEnvironment =
+            WAYPOINT_ENVIRONMENT[waypointIndex.coerceIn(0, WAYPOINT_ENVIRONMENT.lastIndex)]
+
         private fun batteryToVoltage(percent: Int): Float =
             ((24.2f + (percent / 100f) * 5.6f) * 10f).roundToInt() / 10f
 
